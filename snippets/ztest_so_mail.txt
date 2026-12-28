@@ -1,0 +1,68 @@
+REPORT ztest_so_mail.
+* Test only: latest 10 sales orders, shown in SALV or mailed as .xlsx
+* Leave P_MAIL blank to display (and to save a layout)
+
+PARAMETERS: p_mail TYPE ad_smtpadr LOWER CASE,
+            p_vari TYPE disvariant-variant.
+
+START-OF-SELECTION.
+
+  SELECT vbeln, erdat, auart, vkorg, kunnr, netwr, waerk, ernam
+    FROM vbak
+    INTO TABLE @DATA(gt_orders)
+    UP TO 10 ROWS
+    WHERE vbtyp = 'C'
+    ORDER BY erdat DESCENDING, vbeln DESCENDING.
+
+  IF gt_orders IS INITIAL.
+    MESSAGE 'No sales orders found' TYPE 'S'.
+    RETURN.
+  ENDIF.
+
+  TRY.
+      cl_salv_table=>factory( IMPORTING r_salv_table = DATA(go_alv)
+                              CHANGING  t_table      = gt_orders ).
+
+      CAST cl_salv_column_table( go_alv->get_columns( )->get_column( 'NETWR' )
+                               )->set_currency_column( 'WAERK' ).
+
+      DATA(go_layout) = go_alv->get_layout( ).
+      go_layout->set_key( VALUE salv_s_layout_key( report = sy-repid ) ).
+      go_layout->set_save_restriction( if_salv_c_layout=>restrict_none ).
+      IF p_vari IS NOT INITIAL.
+        go_layout->set_initial_layout( p_vari ).
+      ENDIF.
+
+      IF p_mail IS INITIAL.
+        go_alv->get_functions( )->set_all( ).
+        go_alv->display( ).
+        RETURN.
+      ENDIF.
+
+      DATA(gv_xlsx) = go_alv->to_xml( xml_type = if_salv_bs_xml=>c_type_xlsx ).
+
+      DATA(go_send) = cl_bcs=>create_persistent( ).
+      DATA(go_doc)  = cl_document_bcs=>create_document(
+        i_type    = 'RAW'
+        i_text    = VALUE soli_tab( ( line = 'Test: latest 10 sales orders attached.' ) )
+        i_subject = 'Test: sales orders' ).
+
+      go_doc->add_attachment(
+        i_attachment_type    = 'BIN'
+        i_attachment_subject = 'Sales_Orders.xlsx'
+        i_attachment_size    = CONV #( xstrlen( gv_xlsx ) )
+        i_att_content_hex    = cl_bcs_convert=>xstring_to_solix( gv_xlsx )
+        i_attachment_header  = VALUE soli_tab( ( line = '&SO_FILENAME=Sales_Orders.xlsx' ) ) ).
+
+      go_send->set_document( go_doc ).
+      go_send->add_recipient(
+        cl_cam_address_bcs=>create_internet_address( p_mail ) ).
+      go_send->set_send_immediately( abap_true ).
+      go_send->send( ).
+      COMMIT WORK.
+
+      MESSAGE 'Mail handed over, check SOST' TYPE 'S'.
+
+    CATCH cx_salv_msg cx_salv_not_found cx_salv_data_error cx_bcs INTO DATA(gx_error).
+      MESSAGE gx_error->get_text( ) TYPE 'I'.
+  ENDTRY.
