@@ -194,6 +194,26 @@ ENDCLASS.
 
 The code snippets have not been run on an SAP system. Syntax check and test them in development first.
 
-## 6. References
+## 6. Standard RAP apps: other ways to send email
+
+In a standard app such as Manage Sales Orders, you cannot edit SAP's save sequence, so the `save_modified` approach in section 4 is for your own business objects. For standard objects, use one of these:
+
+| Option | Use it when | Code |
+|---|---|---|
+| Output management | The customer gets an order confirmation | Little or none |
+| RAP business event | An internal team gets a custom email | ABAP |
+| Classic workflow | You need recipient rules, tasks or escalation | Low to medium |
+| Event Mesh + SAP BTP | The email is handled outside S/4HANA | BTP setup |
+
+In a business event handler, call `cl_abap_tx=>save( )` before sending, and do not write `COMMIT WORK`.
+
+If the mail must go for all channels (Fiori, `VA01`, APIs), test each channel before relying on the business event.
+
+### Refer this
+
+For the design and code of each option in this standard scenario (sales order creation), refer to:
+[HANA Cookbook: Send email requirement](https://github.com/bvsakash-sapdev/hana-cookbook/blob/main/requirements/Send_email/02-approach.md)
+
+## 7. References
 
 - [SAP Help: Sending Mails Using SMTP (ABAP Cloud)](https://help.sap.com/docs/abap-cloud/abap-integration-connectivity/sending-mails-using-smtp?locale=en-US)
